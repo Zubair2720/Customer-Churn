@@ -23,7 +23,7 @@ aside{position:sticky;top:16px;background:var(--card);border:1px solid var(--lin
 .meter{height:12px;background:var(--bg);border-radius:6px;overflow:hidden}
 #bar{height:100%;width:0;transition:width .5s}
 #detail{color:var(--muted);margin:8px 0 16px}
-button{width:100%;padding:12px;border:0;border-radius:6px;background:var(--brand);color:#fff;font:600 15px inherit;cursor:pointer}
+button{width:100%;padding:12px;border:0;border-radius:6px;background:var(--brand);color:#fff;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}
 button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #e0a100;outline-offset:2px}
 @media(max-width:760px){main{grid-template-columns:1fr}aside{position:static}}
@@ -45,7 +45,7 @@ button:disabled{opacity:.6}
 </aside>
 </main>
 <script>
-const API = "http://127.0.0.1:8000/predict";
+const API = "/predict";
 const YN = ["No","Yes"], NET = ["No","Yes","No internet service"];
 // [name, label, options] ; no options means a number input
 const fields = {
@@ -100,14 +100,14 @@ form.addEventListener("submit", async e => {
   show("Predicting...", "");
   try {
     const res = await fetch(API, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
-    if (!res.ok) throw new Error(`API error ${res.status}. Check the values and the uvicorn terminal.`);
+    if (!res.ok) throw new Error(`API error ${res.status}. Check the values and the Vercel logs.`);
     const out = await res.json();
     const pct = Math.round(out.churn_probability * 100);
     const leaves = out.churn === "Yes";
     show(leaves ? "Customer is likely to leave" : "Customer is likely to stay",
          `Churn probability: ${pct}%`, pct, leaves ? "var(--leave)" : "var(--stay)");
   } catch (err) {
-    show("Prediction failed", err instanceof TypeError ? "Could not connect to the API. First run: uvicorn main:app --reload" : err.message);
+    show("Prediction failed", err instanceof TypeError ? "Could not connect to the API. Please try again." : err.message);
   } finally {
     $("btn").disabled = false;
   }
