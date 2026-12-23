@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Churn Prediction</title>
+<style>
+:root{--bg:#eef2f5;--card:#fff;--ink:#14283a;--muted:#5b6b79;--line:#d3dde5;--brand:#0f6e8c;--stay:#1d7a4f;--leave:#b3372f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:24px 16px}
+header div,main{max-width:1040px;margin:auto}
+h1{margin:0;font-size:26px}
+header p{margin:4px 0 0;opacity:.75}
+main{display:grid;grid-template-columns:1fr 300px;gap:20px;padding:20px 16px;align-items:start}
+fieldset{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:0 0 16px;padding:8px 18px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+legend{font-weight:600;padding:0 6px}
+label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:13px}
+input,select{font:inherit;color:var(--ink);padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+select:disabled{background:var(--bg)}
+aside{position:sticky;top:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px}
+#verdict{margin:0 0 12px;font-size:20px;font-weight:700}
+.meter{height:12px;background:var(--bg);border-radius:6px;overflow:hidden}
+#bar{height:100%;width:0;transition:width .5s}
+#detail{color:var(--muted);margin:8px 0 16px}
+button{width:100%;padding:12px;border:0;border-radius:6px;background:var(--brand);color:#fff;font:600 15px inherit;cursor:pointer}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{position:static}}
+</style>
+</head>
+<body>
+<header><div><h1>Customer Churn Prediction</h1><p>Enter customer details to see whether they are likely to leave the service.</p></div></header>
+<main>
+<form id="form">
+  <fieldset id="customer"><legend>Customer</legend></fieldset>
+  <fieldset id="services"><legend>Services</legend></fieldset>
+  <fieldset id="account"><legend>Account</legend></fieldset>
+</form>
+<aside aria-live="polite">
+  <p id="verdict">No prediction yet</p>
+  <div class="meter"><div id="bar"></div></div>
+  <p id="detail">Fill in the form and press the button.</p>
+  <button form="form" id="btn">Predict churn</button>
+</aside>
+</main>
+<script>
+const API = "http://127.0.0.1:8000/predict";
+const YN = ["No","Yes"], NET = ["No","Yes","No internet service"];
+// [name, label, options] ; no options means a number input
+const fields = {
+  customer: [["gender","Gender",["Female","Male"]],["SeniorCitizen","Senior citizen",["0","1"]],["Partner","Partner",YN],["Dependents","Dependents",YN]],
+  services: [["PhoneService","Phone service",["Yes","No"]],["MultipleLines","Multiple lines",["No","Yes","No phone service"]],
+    ["InternetService","Internet service",["Fiber optic","DSL","No"]],["OnlineSecurity","Online security",NET],["OnlineBackup","Online backup",NET],
+    ["DeviceProtection","Device protection",NET],["TechSupport","Tech support",NET],["StreamingTV","Streaming TV",NET],["StreamingMovies","Streaming movies",NET]],
+  account: [["tenure","Tenure (months)",null,2,1],["MonthlyCharges","Monthly charges",null,70.7,0.01],
+    ["Contract","Contract",["Month-to-month","One year","Two year"]],["PaperlessBilling","Paperless billing",["Yes","No"]],
+    ["PaymentMethod","Payment method",["Electronic check","Mailed check","Bank transfer (automatic)","Credit card (automatic)"]]]
+};
+for (const [group, list] of Object.entries(fields)) {
+  for (const [name, label, options, value, step] of list) {
+    const control = options
+      ? `<select name="${name}">${options.map(o => `<option value="${o}">${name === "SeniorCitizen" ? YN[o] : o}</option>`).join("")}</select>`
+      : `<input name="${name}" type="number" min="0" step="${step}" value="${value}" required>`;
+    document.getElementById(group).insertAdjacentHTML("beforeend", `<label>${label}${control}</label>`);
+  }
+}
+const form = document.getElementById("form");
+const $ = id => document.getElementById(id);
+
+// If Phone/Internet is "No", related fields are set automatically
+function lock(names, off, offValue) {
+  for (const n of names) {
+    const s = form.elements[n];
+    s.disabled = off;
+    if (off) s.value = offValue;
+    else if (s.value === offValue) s.value = "No";
+    [...s.options].find(o => o.value === offValue).hidden = !off;
+  }
+}
+function sync() {
+  lock(["MultipleLines"], form.elements.PhoneService.value === "No", "No phone service");
+  lock(["OnlineSecurity","OnlineBackup","DeviceProtection","TechSupport","StreamingTV","StreamingMovies"],
+       form.elements.InternetService.value === "No", "No internet service");
+}
+function show(title, detail, percent = 0, color = "") {
+  $("verdict").textContent = title;
+  $("verdict").style.color = color;
+  $("detail").textContent = detail;
+  $("bar").style.width = percent + "%";
+  $("bar").style.background = color;
+}
+form.addEventListener("change", () => { sync(); show("No prediction yet", "Press the button."); });
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const data = {};
+  for (const el of form.elements) if (el.name) data[el.name] = el.value;
+  for (const n of ["SeniorCitizen","tenure","MonthlyCharges"]) data[n] = Number(data[n]);
+  $("btn").disabled = true;
+  show("Predicting...", "");
+  try {
+    const res = await fetch(API, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
+    if (!res.ok) throw new Error(`API error ${res.status}. Check the values and the uvicorn terminal.`);
+    const out = await res.json();
+    const pct = Math.round(out.churn_probability * 100);
+    const leaves = out.churn === "Yes";
+    show(leaves ? "Customer is likely to leave" : "Customer is likely to stay",
+         `Churn probability: ${pct}%`, pct, leaves ? "var(--leave)" : "var(--stay)");
+  } catch (err) {
+    show("Prediction failed", err instanceof TypeError ? "Could not connect to the API. First run: uvicorn main:app --reload" : err.message);
+  } finally {
+    $("btn").disabled = false;
+  }
+});
+sync();
+</script>
+</body>
+</html>
