@@ -5,7 +5,6 @@ import joblib
 import pandas as pd
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 # Model main.py wale folder se load hoga
@@ -65,7 +64,7 @@ class Customer(BaseModel):
 
 @app.get("/")
 def home():
-    return FileResponse(Path(__file__).parent / "index.html")
+    return {"message": "Customer Churn API chal rahi hai. /docs kholein."}
 
 
 @app.post("/predict")
